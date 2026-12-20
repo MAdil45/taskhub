@@ -19,7 +19,7 @@ URL="file://$APP/index.html"
 PROFILE="$APP/profile"
 for b in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge brave-browser; do
   if command -v "\$b" >/dev/null 2>&1; then
-    exec "\$b" --app="\$URL" --user-data-dir="\$PROFILE" --class=TaskHub --name=TaskHub --no-first-run --no-default-browser-check
+    exec "\$b" --app="\$URL" --user-data-dir="\$PROFILE" --window-size=780,590 --class=TaskHub --name=TaskHub --no-first-run --no-default-browser-check
   fi
 done
 exec xdg-open "\$URL"
