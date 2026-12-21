@@ -151,6 +151,9 @@
 .tg.sel{background:var(--accent);color:#fff}
 .tg-mini{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--text);font-weight:500;margin-left:6px}
 .clear-tags{background:none;border:0;color:var(--accent);cursor:pointer;font-size:13px;margin-top:4px}
+.sync-state{margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.sync-state::before{content:"";width:8px;height:8px;border-radius:50%;background:#2ea84f}
+.sync-state.off::before{background:#d9a21d}
 </style>
 </head>
 <body>
@@ -163,6 +166,7 @@
         <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
         <input placeholder="Search tasks..."><kbd>Ctrl + K</kbd>
       </div>
+      <span id="syncState" class="sync-state" style="display:none"></span>
       </div>
 
     <div class="content">
@@ -289,12 +293,16 @@ addEventListener('resize',fit); fit();
 const DAY=864e5, KEY='taskhub.tasks', TKEY='taskhub.theme';
 const today=()=>new Date().toISOString().slice(0,10);
 const off=n=>new Date(Date.now()+n*DAY).toISOString().slice(0,10);
-let tasks=JSON.parse(localStorage.getItem(KEY)||'null')||[
+// Sync with the local TaskHub service (set up by install.sh). Without a token the app just uses this browser's storage.
+const SYNC_TOKEN='__TASKHUB_TOKEN__', SYNC_URL='http://127.0.0.1:47831', SYNC=!SYNC_TOKEN.startsWith('__');
+const stored=JSON.parse(localStorage.getItem(KEY)||'null');
+const sampleTasks=()=>[
   {id:1,title:'Finish project proposal',pri:'High',due:off(3),status:'To Do',tags:['Work']},
   {id:2,title:'Implement authentication',pri:'Medium',due:off(5),status:'In Progress',tags:['Development']},
   {id:3,title:'Update documentation',pri:'Low',due:off(8),status:'To Do',tags:['Development']},
   {id:4,title:'Plan weekend trip',pri:'Low',due:off(10),status:'In Progress',tags:['Personal']}];
-const save=()=>localStorage.setItem(KEY,JSON.stringify(tasks));
+let tasks=stored||(SYNC?[]:sampleTasks());
+const save=()=>{localStorage.setItem(KEY,JSON.stringify(tasks));if(SYNC)setTimeout(syncNow,50)};
 tasks.forEach(t=>t.tags=t.tags||[]);
 // auto-delete completed tasks after 30 days
 tasks=tasks.filter(t=>!(t.status==='Completed'&&Date.now()-new Date(t.doneOn)>30*DAY)); save();
@@ -440,6 +448,44 @@ taskForm.onsubmit=e=>{
   if(editing)Object.assign(editing,v); else tasks.push({id:Date.now(),...v});
   save();closeModal();render();
 };
+
+// ---- Sync: pushes local changes and pulls changes made elsewhere (e.g. by Claude) ----
+let synced=new Map(), srvRev=-1, syncing=false;
+const snapT=t=>JSON.stringify(t);
+function pendingDiff(){
+  const cur=new Set(), up=[];
+  for(const t of tasks){cur.add(t.id);if(synced.get(t.id)!==snapT(t))up.push(t)}
+  return {up,del:[...synced.keys()].filter(id=>!cur.has(id))};
+}
+function userBusy(){
+  const a=document.activeElement;
+  return modalBg.classList.contains('open')||(a&&a.closest&&a.closest('#activeTable')&&/SELECT|INPUT/.test(a.tagName));
+}
+function setSyncState(ok){
+  const el=document.getElementById('syncState'); el.style.display='';
+  el.className='sync-state'+(ok?'':' off'); el.textContent=ok?'Synced':'Offline: saving locally';
+  el.title=ok?'Your tasks are saved to ~/.config/taskhub/tasks.json and can be managed by Claude.':'The TaskHub service is not running. Changes are kept and sent when it is back.';
+}
+async function syncNow(){
+  if(!SYNC||syncing)return; syncing=true;
+  try{
+    const {up,del}=pendingDiff(), before=JSON.stringify(tasks);
+    const r=await fetch(SYNC_URL+'/api/sync',{method:'POST',headers:{'X-TaskHub-Token':SYNC_TOKEN,'Content-Type':'text/plain'},body:JSON.stringify({upserts:up,deletes:del})});
+    if(!r.ok)throw new Error(r.status);
+    const d=await r.json(); setSyncState(true);
+    if(!d.exists&&!stored&&!up.length&&!tasks.length&&!del.length){tasks=sampleTasks();save();return}
+    if(JSON.stringify(tasks)!==before)return;           // edited while waiting; send it next round
+    if(d.rev!==srvRev||up.length||del.length){
+      if(userBusy())return;                              // don't redraw under an open menu
+      const changed=snapT(d.tasks.map(t=>t))!==snapT(tasks);
+      tasks=d.tasks; synced=new Map(tasks.map(t=>[t.id,snapT(t)])); srvRev=d.rev;
+      localStorage.setItem(KEY,JSON.stringify(tasks));
+      if(changed)render();
+    }
+  }catch(e){setSyncState(false)}
+  finally{syncing=false}
+}
+if(SYNC){setInterval(syncNow,2000);syncNow()}
 
 apply(+localStorage.getItem(TKEY)||0);
 page=Math.floor(selected/PER); renderThemes();

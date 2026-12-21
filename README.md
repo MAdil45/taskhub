@@ -33,15 +33,41 @@ To remove it, including its saved tasks:
 ./uninstall.sh
 ```
 
+## Let Claude manage your tasks
+
+When installed with `install.sh`, TaskHub keeps your tasks in a file, `~/.config/taskhub/tasks.json`, and the app stays in sync with it. A small local service (it starts with the app and exits after you close it) handles this. An MCP server lets AI assistants such as Claude read and change the same tasks, and changes appear in the app within a couple of seconds.
+
+Everything stays on your computer. The sync service only listens on `127.0.0.1` and requires a secret token that `install.sh` creates in `~/.config/taskhub/token`.
+
+**Claude Code** (run once):
+
+```bash
+claude mcp add --scope user taskhub -- /usr/bin/python3 ~/.local/share/taskhub/taskhub_mcp.py
+```
+
+**Claude Desktop:** add this to `claude_desktop_config.json` under `mcpServers`, then restart it:
+
+```json
+"taskhub": {
+  "command": "/usr/bin/python3",
+  "args": ["/home/YOUR_USER/.local/share/taskhub/taskhub_mcp.py"]
+}
+```
+
+Then you can ask things like "What should I work on today?", "Add a high-priority task to review the paper by Friday, tagged Work" or "Plan my week from my open tasks".
+
+Available tools: `list_tasks`, `add_task`, `update_task`, `complete_task`, `delete_task` and `list_tags`.
+
 ## Project structure
 
 ```
 index.html      the whole app (HTML, CSS and JavaScript)
 assets/         logo (SVG) and PNG icons
+server/         task file storage, sync service and MCP server (Python, no dependencies)
 install.sh      installs the desktop launcher on Ubuntu
 uninstall.sh    removes it
 ```
 
 ## Data
 
-Tasks and the selected theme are saved in the browser's local storage. They stay on your machine and don't sync between browsers or devices. The installed app keeps its own separate storage.
+Opened directly from the project folder, the app saves tasks in the browser's local storage. The installed app saves them to `~/.config/taskhub/tasks.json` (with a copy in its own browser storage). Nothing leaves your machine. Run `python3 -m unittest server/test_taskhub.py` to test the server code.
