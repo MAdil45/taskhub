@@ -106,8 +106,19 @@
 .status-sel{font:inherit;font-size:14px;border:0;border-radius:999px;padding:5px 10px;cursor:pointer}
 .row .rowbtn{background:none;border:0;cursor:pointer;color:var(--muted);font-size:18px}
 .row .rowbtn:hover{color:#d92d2d}
-.row{grid-template-columns:44px minmax(200px,1fr) 130px 160px 150px 70px!important}
-.row.done{grid-template-columns:44px minmax(200px,1fr) 200px 150px 70px!important}
+:root{--w-task:380px;--w-pri:120px;--w-due:160px;--w-status:150px}
+.table{overflow-x:auto;overflow-y:hidden}
+.row,.row.done{grid-template-columns:44px var(--w-task) var(--w-pri) var(--w-due) var(--w-status) minmax(60px,1fr)!important;min-width:calc(44px + var(--w-task) + var(--w-pri) + var(--w-due) + var(--w-status) + 110px)}
+.row>div{min-width:0}
+.row>div:not(.chk):not(.dots){padding-right:10px}
+.name{min-width:0}
+.ttl{overflow:hidden;text-overflow:ellipsis}
+.name .tg-mini,.name svg,.name>span[data-edit]{flex:none}
+.row.head>div{position:relative}
+.rz{position:absolute;right:0;top:-8px;bottom:-8px;width:12px;cursor:col-resize;z-index:2;touch-action:none}
+.rz::after{content:"";position:absolute;right:5px;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--line);transition:background .15s}
+.rz:hover::after,.rz.drag::after{background:var(--accent)}
+.row .rowbtn{justify-self:end}
 .qbtn{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);background:none;color:var(--muted);font-size:13px;font-weight:700;cursor:pointer;line-height:1}
 .qbtn:hover{color:var(--accent);border-color:var(--accent)}
 .info-box{display:none;background:var(--accent-soft);border-radius:10px;padding:10px 14px;margin:-4px 0 12px;font-size:14px;color:var(--text)}
@@ -306,19 +317,20 @@ function render(){
   const labels=[['All',act.length],['To Do',n('To Do')],['In Progress',n('In Progress')]];
   document.getElementById('tabs').innerHTML=labels.map(([l,c])=>`<button class="tab ${l===tab?'active':''}" data-t="${l}">${l} (${c})</button>`).join('');
   const shown=sorted(act.filter(t=>match(t)&&(tab==='All'||tab===t.status)));
-  const head='<div class="row head"><div></div><div>Task</div><div>Priority</div><div>Deadline</div><div>Status</div><div></div></div>';
+  const rz=c=>`<i class="rz" data-col="${c}" title="Drag to resize"></i>`;
+  const head=`<div class="row head"><div></div><div>Task${rz('task')}</div><div>Priority${rz('pri')}</div><div>Deadline${rz('due')}</div><div>Status${rz('status')}</div><div></div></div>`;
   document.getElementById('activeTable').innerHTML=head+(shown.length?shown.map(t=>`
     <div class="row"><div class="chk" data-done="${t.id}" title="Mark complete"></div>
-    <div class="name">${esc(t.title)} <span data-edit="${t.id}" title="Edit">${pen}</span>${t.tags.map(g=>`<span class="tg-mini">${esc(g)}</span>`).join('')}</div>
+    <div class="name"><span class="ttl" title="${esc(t.title)}">${esc(t.title)}</span> <span data-edit="${t.id}" title="Edit">${pen}</span>${t.tags.map(g=>`<span class="tg-mini">${esc(g)}</span>`).join('')}</div>
     <div><select class="pri-sel ${t.pri.toLowerCase()}" data-pri="${t.id}" title="Change priority">${['High','Medium','Low'].map(p=>`<option ${p===t.pri?'selected':''}>${p}</option>`).join('')}</select></div>
     <div class="date"><input type="date" class="date-in" data-due="${t.id}" value="${t.due}" title="Change deadline">${t.due<today()?' <span style="color:#d92d2d;font-size:12px">overdue</span>':''}</div>
     <div><select class="status-sel ${t.status==='To Do'?'todo':'prog'}" data-status="${t.id}"><option ${t.status==='To Do'?'selected':''}>To Do</option><option ${t.status==='In Progress'?'selected':''}>In Progress</option></select></div>
     <div><button class="rowbtn" data-del="${t.id}" title="Delete">🗑</button></div></div>`).join(''):'<div class="empty">No tasks here. Click “Add Task” to create one.</div>');
   const dshown=done.filter(match).sort((a,b)=>b.doneOn.localeCompare(a.doneOn));
   document.getElementById('doneCount').textContent=done.length;
-  document.getElementById('doneTable').innerHTML='<div class="row head done"><div></div><div>Task</div><div>Completed On</div><div>Status</div><div></div></div>'+
+  document.getElementById('doneTable').innerHTML=`<div class="row head done"><div></div><div>Task${rz('task')}</div><div>${rz('pri')}</div><div>Completed On${rz('due')}</div><div>Status${rz('status')}</div><div></div></div>`+
     (dshown.length?dshown.map(t=>`<div class="row done"><div class="chk on" data-undo="${t.id}" title="Mark not done"></div>
-    <div class="name strike">${esc(t.title)}</div><div class="date">${cal}${fmt(t.doneOn)}</div><div><span class="status comp">✓ Completed</span></div>
+    <div class="name strike"><span class="ttl">${esc(t.title)}</span></div><div></div><div class="date">${cal}${fmt(t.doneOn)}</div><div><span class="status comp">✓ Completed</span></div>
     <div><button class="rowbtn" data-del="${t.id}" title="Delete">🗑</button></div></div>`).join(''):'<div class="empty">Nothing completed yet.</div>');
   const cv=view==='calendar';
   ['toolbar','activeSection'].forEach(id=>document.getElementById(id).style.display=cv?'none':'');
@@ -365,6 +377,24 @@ document.addEventListener('click',e=>{
   if(g){const v=g.dataset.tag;ftags.has(v)?ftags.delete(v):ftags.add(v);return render()}
   if(e.target.closest('[data-cleartags]')){ftags.clear();return render()}
   if(!e.target.closest('#tagPop'))document.getElementById('tagPop').classList.remove('open');
+});
+// Drag the lines between column headers to resize columns (saved between sessions).
+const WK='taskhub.cols', MINW={task:120,pri:90,due:120,status:110};
+try{Object.entries(JSON.parse(localStorage.getItem(WK)||'{}')).forEach(([c,w])=>document.documentElement.style.setProperty('--w-'+c,w+'px'))}catch(e){}
+document.addEventListener('pointerdown',e=>{
+  const h=e.target.closest('.rz'); if(!h)return;
+  e.preventDefault();
+  const c=h.dataset.col, root=document.documentElement.style, x0=e.clientX, z=parseFloat(document.body.style.zoom)||1;
+  const w0=h.parentElement.getBoundingClientRect().width/z;
+  h.classList.add('drag'); document.body.style.cursor='col-resize'; document.body.style.userSelect='none';
+  const move=ev=>root.setProperty('--w-'+c,Math.max(MINW[c],Math.round(w0+(ev.clientX-x0)/z))+'px');
+  const up=()=>{
+    removeEventListener('pointermove',move); removeEventListener('pointerup',up);
+    h.classList.remove('drag'); document.body.style.cursor=''; document.body.style.userSelect='';
+    const o={}; ['task','pri','due','status'].forEach(k=>{const v=getComputedStyle(document.documentElement).getPropertyValue('--w-'+k);if(v)o[k]=parseInt(v)});
+    localStorage.setItem(WK,JSON.stringify(o));
+  };
+  addEventListener('pointermove',move); addEventListener('pointerup',up);
 });
 const bg=document.getElementById('modalBg');
 function openModal(t,date){

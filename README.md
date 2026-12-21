@@ -5,6 +5,7 @@ A simple, fast to-do app with priorities, deadlines, tags and a calendar view. I
 ## Features
 
 - **Tasks:** add, edit and delete tasks with a title, priority (Low, Medium, High), deadline and status (To Do, In Progress).
+- **Resizable columns:** drag the lines between the column headers to widen or narrow Task, Priority, Deadline and Status. Your widths are remembered.
 - **Inline editing:** change a task's priority, deadline and status straight from its row.
 - **Tags:** label tasks (e.g. `Work, Urgent`) and filter by one or more tags.
 - **Calendar view:** see every deadline on a month grid. Click a day to add a task, or click a task to edit it.
